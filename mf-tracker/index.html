@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>MF Tracker</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--card2:#273449;--tx:#e2e8f0;--mut:#94a3b8;--ok:#34d399;--bad:#f87171;--warn:#fbbf24;--acc:#60a5fa}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#app{max-width:640px;margin:0 auto;padding:12px 12px calc(76px + env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:6px 0 10px}
+h2{font-size:15px;margin:16px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mut{color:var(--mut);font-size:12px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.badge{min-width:44px;text-align:center;border-radius:10px;padding:4px 8px;font-weight:700;background:var(--card2)}
+.b-strong{background:#065f46;color:#a7f3d0}.b-watch{background:#78350f;color:#fde68a}.b-weak{background:#7f1d1d;color:#fecaca}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.grid div{background:var(--card2);border-radius:8px;padding:6px 4px;text-align:center}
+.grid b{display:block;font-size:14px}.grid span{font-size:10px;color:var(--mut)}
+button,.btn{background:var(--acc);color:#0b1220;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}
+button.sec{background:var(--card2);color:var(--tx)}
+button.danger{background:#7f1d1d;color:#fecaca}
+button.sm{padding:6px 10px;font-size:13px}
+input,select{width:100%;background:var(--card2);color:var(--tx);border:1px solid #334155;border-radius:10px;padding:10px;font-size:15px}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+nav{position:fixed;left:0;right:0;bottom:0;background:#0b1220;border-top:1px solid #1e293b;display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:12px 4px;font-size:12px}
+nav button.on{color:var(--acc)}
+nav button i{display:block;font-style:normal;font-size:18px}
+.chk{display:flex;align-items:center;gap:10px}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--mut);display:inline-block;flex:none}
+.dot.done{background:var(--ok);border-color:var(--ok)}
+svg.chart{width:100%;height:150px;background:var(--card2);border-radius:10px}
+.toast{position:fixed;left:12px;right:12px;bottom:84px;background:#0b1220;border:1px solid #334155;padding:10px 14px;border-radius:10px;z-index:9}
+.note{font-size:11px;color:var(--mut);margin-top:14px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid #334155;text-align:right}.tbl td:first-child,.tbl th:first-child{text-align:left}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav"></nav>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
