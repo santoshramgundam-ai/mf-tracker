@@ -382,6 +382,86 @@ svg.chart{width:100%;height:150px;background:var(--card2);border-radius:10px}
         (S.funds.some(f => f.code === String(r.schemeCode)) ? '<span class="mut">Added</span>' : '<button class="sm" data-act="add" data-code="' + r.schemeCode + '" data-name="' + esc(r.schemeName) + '">+</button>') + '</div>').join('');
   }
 
+  // ---------- screener ----------
+  // [label, search phrases, exclude regex for names]
+  const ACT = 'index|etf|fof|nifty|sensex|fund of fund';
+  const CATS = [
+    ['Flexi Cap', ['flexi cap', 'flexicap'], ACT],
+    ['Large Cap', ['large cap', 'largecap', 'bluechip', 'blue chip'], ACT + '|large\\s*(&|and)?\\s*mid'],
+    ['Large & Mid Cap', ['large & mid cap', 'large and mid cap', 'large & midcap'], ACT],
+    ['Mid Cap', ['mid cap', 'midcap'], ACT + '|large\\s*(&|and)?\\s*mid'],
+    ['Small Cap', ['small cap', 'smallcap'], ACT],
+    ['Multi Cap', ['multi cap', 'multicap'], ACT],
+    ['ELSS (tax saver)', ['elss', 'tax saver'], ACT],
+    ['Focused', ['focused'], ACT],
+    ['Value / Contra', ['value fund', 'contra'], ACT],
+    ['Aggressive Hybrid', ['aggressive hybrid', 'equity & debt', 'equity and debt'], ACT],
+    ['Balanced Advantage', ['balanced advantage', 'dynamic asset'], ACT],
+    ['Nifty 50 Index', ['nifty 50 index'], 'etf|fof|fund of fund|next 50|equal|alpha|quality|value|momentum|low vol|nifty 500|midcap|smallcap']
+  ];
+  const scr = { cat: 0, rows: [], msg: '', run: false, total: 0 };
+
+  async function runScreen() {
+    if (scr.run) return;
+    const cat = CATS[scr.cat];
+    scr.run = true; scr.rows = []; scr.msg = 'Searching…'; render();
+    const norm = n => n.toLowerCase().replace(/[-&]/g, ' ').replace(/\s+/g, ' ');
+    let list = [];
+    try {
+      const res = await Promise.all(cat[1].map(p => fetchJSON('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(p))));
+      const seen = {};
+      res.forEach(r => (Array.isArray(r) ? r : []).forEach(x => { seen[x.schemeCode] = x; }));
+      list = Object.keys(seen).map(k => seen[k]);
+    } catch (e) { scr.run = false; scr.msg = 'Search failed. Check internet.'; render(); return; }
+    const phrases = cat[1].map(p => norm(p));
+    const ex = new RegExp(cat[2], 'i');
+    const bad = /idcw|dividend|bonus|regular|segregated|institutional|monthly|quarterly|annual/i;
+    const cohort = list.filter(x => {
+      const n = norm(x.schemeName);
+      return n.includes('direct') && n.includes('growth') && !bad.test(n) && !ex.test(n) && phrases.some(p => n.includes(p));
+    }).slice(0, 80);
+    scr.total = cohort.length;
+    if (!cohort.length) { scr.run = false; scr.msg = 'No funds found for this category.'; render(); return; }
+    const rows = []; let done = 0; const q = cohort.slice();
+    async function worker() {
+      while (q.length) {
+        const f = q.shift();
+        try {
+          const j = await fetchJSON('https://api.mfapi.in/mf/' + f.schemeCode);
+          let d = C.parseNav(j.data || []);
+          const cut = todayDay() - 3660;
+          d = d.filter(p => p[0] >= cut);
+          const m = C.metrics(d, S.rf / 100);
+          if (m && m.cagr3 != null) rows.push({ code: String(f.schemeCode), name: f.schemeName, m });
+        } catch (e) {}
+        done++; scr.msg = 'Analysing ' + done + ' of ' + scr.total + '…';
+        if (done % 4 === 0 || done === scr.total) render();
+      }
+    }
+    await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+    const sc = C.score(rows.map(r => ({ id: r.code, v: r.m })), S.weights);
+    rows.forEach(r => { r.s = sc[r.code]; });
+    rows.sort((a, b) => (b.s == null ? -1 : b.s) - (a.s == null ? -1 : a.s));
+    scr.rows = rows; scr.run = false;
+    scr.msg = rows.length + ' funds ranked out of ' + scr.total + ' (funds with under 3 years of history are skipped).';
+    render();
+  }
+
+  function vScreen() {
+    return '<h1>Screen a category</h1><div class="card"><label>Category (Direct Growth plans only)</label>' +
+      '<select id="scat">' + CATS.map((c, i) => '<option value="' + i + '"' + (i === scr.cat ? ' selected' : '') + '>' + c[0] + '</option>').join('') + '</select>' +
+      '<div style="margin-top:10px"><button data-act="runscreen"' + (scr.run ? ' disabled' : '') + '>' + (scr.run ? 'Working…' : 'Rank all funds') + '</button></div>' +
+      '<div class="mut" style="margin-top:8px">Downloads each fund\'s NAV history (about 20–60 funds, a minute or so). Use Wi-Fi.</div></div>' +
+      (scr.msg ? '<div class="mut" style="margin-bottom:8px">' + scr.msg + '</div>' : '') +
+      scr.rows.map((r, i) => {
+        const [s, c] = verdict(r.s), m = r.m, added = S.funds.some(f => f.code === r.code);
+        return '<div class="card"><div class="row"><div><b>' + (i + 1) + '. ' + esc(r.name) + '</b></div><div class="badge ' + c + '">' + s + '</div></div>' +
+          '<div class="grid">' + g('3Y', pct(m.cagr3)) + g('5Y', pct(m.cagr5)) + g('Roll 3Y', pct(m.roll3Med)) + g('Worst 3Y', pct(m.roll3Min)) +
+          g('Max DD', pct(m.maxDD, 0)) + g('Sharpe', num(m.sharpe)) + g('3Y>10%', pct(m.roll3Pct, 0)) + g('History', num(m.histYears, 1) + 'y') + '</div>' +
+          '<div style="margin-top:8px;text-align:right">' + (added ? '<span class="mut">In your list</span>' : '<button class="sm" data-act="addscr" data-code="' + r.code + '" data-name="' + esc(r.name) + '">+ Add to my funds</button>') + '</div></div>';
+      }).join('');
+  }
+
   function vSip() {
     const ym = todayISO().slice(0, 7), tot = totalStats();
     const planned = S.funds.filter(f => +f.plan > 0);
@@ -427,11 +507,11 @@ svg.chart{width:100%;height:150px;background:var(--card2);border-radius:10px}
   }
 
   function render() {
-    const v = view === 'rank' ? (detail ? vDetail() : vRank()) : view === 'add' ? vAdd() : view === 'sip' ? vSip() : vMore();
+    const v = view === 'rank' ? (detail ? vDetail() : vRank()) : view === 'scr' ? vScreen() : view === 'add' ? vAdd() : view === 'sip' ? vSip() : vMore();
     const a = $('#app'), keepQ = view === 'add' && document.activeElement && document.activeElement.id === 'q';
     a.innerHTML = v;
     if (keepQ) { const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
-    const tabs = [['rank', '📊', 'Funds'], ['add', '➕', 'Add'], ['sip', '🗓️', 'SIP'], ['more', '⚙️', 'More']];
+    const tabs = [['rank', '📊', 'Funds'], ['scr', '🔎', 'Screen'], ['add', '➕', 'Add'], ['sip', '🗓️', 'SIP'], ['more', '⚙️', 'More']];
     $('#nav').innerHTML = tabs.map(t => '<button data-act="tab" data-v="' + t[0] + '" class="' + (view === t[0] ? 'on' : '') + '"><i>' + t[1] + '</i>' + t[2] + '</button>').join('');
   }
 
@@ -441,7 +521,13 @@ svg.chart{width:100%;height:150px;background:var(--card2);border-radius:10px}
     if (q.length < 3) return toast('Type at least 3 letters');
     busy = 'Searching…'; render();
     try {
-      const r = await fetchJSON('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(q));
+      const norm = n => n.toLowerCase().replace(/[-&]/g, ' ');
+      const toks = norm(q).split(/\s+/).filter(Boolean);
+      const url = s => 'https://api.mfapi.in/mf/search?q=' + encodeURIComponent(s);
+      let r = await fetchJSON(url(q));
+      if (!Array.isArray(r) || (!r.length && toks.length > 1)) r = await fetchJSON(url(toks.slice(0, 2).join(' ')));
+      if (!Array.isArray(r) || !r.length) r = await fetchJSON(url(toks[0]));
+      r = (Array.isArray(r) ? r : []).filter(x => toks.every(t => norm(x.schemeName).includes(t)));
       const rank = n => { n = n.toLowerCase(); return (n.includes('direct') ? 2 : 0) + (n.includes('growth') ? 1 : 0) - (n.includes('idcw') || n.includes('dividend') ? 3 : 0); };
       results = r.sort((a, b) => rank(b.schemeName) - rank(a.schemeName)).slice(0, 40);
       if (!results.length) toast('No results');
@@ -494,6 +580,8 @@ svg.chart{width:100%;height:150px;background:var(--card2);border-radius:10px}
     else if (act === 'open') { detail = code; render(); window.scrollTo(0, 0); }
     else if (act === 'back') { detail = null; render(); }
     else if (act === 'search') doSearch();
+    else if (act === 'runscreen') { const sel = $('#scat'); if (sel) scr.cat = +sel.value; runScreen(); }
+    else if (act === 'addscr') addFund(code, el.dataset.name);
     else if (act === 'add') addFund(code, el.dataset.name);
     else if (act === 'refreshAll') loadAll(true);
     else if (act === 'mark') markBought(code);
